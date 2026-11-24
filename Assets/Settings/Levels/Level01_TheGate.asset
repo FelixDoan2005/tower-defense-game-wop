@@ -16,8 +16,6 @@ MonoBehaviour:
   layout: 0
   cellSize: 4
   wallHeight: 22
-  parapetHeight: 0.45
-  parapetThickness: 0.35
   corridorLength: 44
   corridorWidth: 5
   wallThickness: 3
@@ -32,13 +30,40 @@ MonoBehaviour:
     G........S
 
     ##########'
-  slotReach: 2
+  showPads: 1
+  padRows: 1
+  padSpacing: 3
+  padSize: 2.6
   groundMargin: 8
+  kitFloor: 1
+  policeBarricade: 1
+  barricadeFraction: 0.3
+  barricadeCarScale: 0.8
+  barricadeTiltDegrees: 25
+  barricadeStrobes: 1
+  parapetHeight: 0.45
+  parapetThickness: 0.35
+  addLights: 1
+  fireLightSpacing: 3
+  maxFireLights: 40
+  windowGlowSpacing: 4
+  maxWindowGlow: 30
+  beaconSpacing: 7
+  maxBeacons: 16
+  roofLightSpacing: 6
+  maxRoofLights: 20
+  floorLightSpacing: 3
+  maxFloorLights: 60
+  shadowStrength: 0.3
+  roofFixtures: 1
+  strobes: 1
+  gateFloodlights: 1
+  searchlight: 1
   hasGate: 1
   gateHealth: 600
   gateHeightFraction: 0.85
-  cameraPitch: 72
+  cameraPitch: 81
   cameraStartDistance: 95
-  cameraBottomMargin: 0.12
   cameraMinDistance: 40
   cameraMaxDistance: 200
+  cameraBottomMargin: 0.12

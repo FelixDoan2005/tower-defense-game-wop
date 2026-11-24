@@ -16,18 +16,27 @@ MonoBehaviour:
   cost: 12
   unitPrefab: {fileID: 4623103478477013366, guid: e8402799234d00a43a87bcf87db2e937, type: 3}
   icon: {fileID: 0}
+  padKind: 0
   slotCapacity: 20
   formationSpacing: 0.5
   setupVersion: 4
+  health: 40
   range: 14
   fireRate: 2
   defaultTargetMode: 1
   turnSpeed: 420
   aimTolerance: 10
+  shootOverOwnBuilding: 0
   damage: 2
   knockback: 0.05
   splashRadius: 0
   splashDamageFraction: 0.5
+  burnDps: 0
+  burnSeconds: 3
+  auraRadius: 0
+  auraFireRate: 1.3
+  auraFireRateOnGround: 2
+  barrierPrefab: {fileID: 0}
   damageOnRoof: 1
   damageOnGround: 1
   splashOnRoof: 1
@@ -36,6 +45,7 @@ MonoBehaviour:
   reloadTime: 1.8
   reloadVersion: 1
   spreadDegrees: 0
+  pellets: 1
   hitRadius: 0.45
   effectEvery: 1
   muzzleVfx: {fileID: 7851851791156083692, guid: 22558b01c9e622b468273b4c48a18391, type: 3}

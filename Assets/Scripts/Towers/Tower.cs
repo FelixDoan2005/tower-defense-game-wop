@@ -37,6 +37,7 @@ namespace ZombieTD.Towers
         int ammo;            // shots left in the magazine (int.MaxValue when the weapon never reloads)
         float reloadLeft;    // seconds of reloading remaining
         float hitPoints;     // what zombies chew through (road units only)
+        UnitHealthBar healthBar;
 
         /// <summary>Remaining hit points / max, for a health display.</summary>
         public float HealthFraction => weapon != null && weapon.health > 0f ? hitPoints / weapon.health : 1f;
@@ -84,6 +85,7 @@ namespace ZombieTD.Towers
             // Roof soldiers pick random targets so the fire is spread over the whole horde; units on the road keep their own mode.
             targetMode = slot.IsGround ? weapon.defaultTargetMode : TargetMode.Random;
             hitPoints = weapon.health;
+            if (healthBar != null) healthBar.Hide();
             target = null;
             cooldown = 0f;
             retargetTimer = Random.value * retargetInterval; // stagger searches across units
@@ -162,6 +164,8 @@ namespace ZombieTD.Towers
                 bool wall = inCell && grid.IsBuilding(x, z);                 // police cars don't count: bullets fly over them
                 if (inCell && !wall) overOwnBuilding = false;               // over the road now: any building after this really is in the way
                 if (p.y >= roofY) continue;                                  // still above the roof: clear
+                // Still over the unit's own roof (before the edge above the road): soldiers in the back rows shoot over the ones in front.
+                if (hasRoadInfo && Vector3.Dot(p - transform.position, towardRoad) < roofEdgeDistance) continue;
                 if (wall && !overOwnBuilding) return false; // inside a building
             }
             return true;
@@ -174,13 +178,21 @@ namespace ZombieTD.Towers
         public float Hurt(float amount)
         {
             if (weapon == null || Slot == null) return 0f;
-            if (amount < hitPoints) { hitPoints -= amount; return 0f; }
+            if (amount < hitPoints) { hitPoints -= amount; ShowHealth(); return 0f; }
 
             float leftover = amount - hitPoints;
             hitPoints = 0f;
             PooledVfx.Spawn(weapon.hitVfx, transform.position + Vector3.up * 0.5f, Quaternion.identity);
             Remove();
             return leftover;
+        }
+
+        // A health bar over the unit, made the first time it's hurt (reused when the unit comes back from the pool).
+        void ShowHealth()
+        {
+            if (healthBar == null)
+                healthBar = UnitHealthBar.Create(transform, weapon.padKind == PadKind.Wall ? 4f : 0.9f, 1.7f);
+            healthBar.Show(HealthFraction);
         }
 
         /// <summary>Frees the pad (if any) and returns the unit to the pool.</summary>
@@ -236,7 +248,7 @@ namespace ZombieTD.Towers
             // Still tracking the target while reloading, just not firing.
             if (reloadLeft > 0f) { if (cooldown < 0f) cooldown = 0f; return; }
 
-            float interval = 1f / Mathf.Max(0.01f, weapon.fireRate);
+            float interval = 1f / Mathf.Max(0.01f, weapon.fireRate * CommanderTower.BuffAt(transform.position)); // a Captain nearby speeds this up
             int shots = 0;
             while (cooldown <= 0f && shots < 4 && target != null)
             {

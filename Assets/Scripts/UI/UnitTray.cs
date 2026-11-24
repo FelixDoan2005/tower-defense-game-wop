@@ -5,6 +5,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 using ZombieTD.Core;
+using ZombieTD.Enemies;
 using ZombieTD.Maze;
 using ZombieTD.Towers;
 
@@ -20,7 +21,7 @@ namespace ZombieTD.UI
         [SerializeField] UnitPlacer placer;
 
         [Header("Layout")]
-        [SerializeField, Tooltip("Distance from the top of the screen (reference pixels at 1920x1080).")] float topOffset = 95f;
+        [SerializeField, Tooltip("Distance from the bottom of the screen (reference pixels at 1920x1080). The tray sits at the bottom so it never covers the roofs.")] float bottomOffset = 14f;
         [SerializeField] Vector2 cardSize = new Vector2(112f, 92f);
         [SerializeField] float spacing = 8f;
         [SerializeField] float groupSpacing = 22f;
@@ -32,15 +33,22 @@ namespace ZombieTD.UI
         [SerializeField] Color headerColor = new Color(1f, 1f, 1f, 0.55f);
 
         readonly List<UnitCard> cards = new List<UnitCard>();
+        GameObject trayCanvas;
+        WaveSpawner spawner;
+        WallSlot[] pads;
+        bool? building;
         TMP_Text padText;
         Button clearButton;
         CanvasGroup clearGroup;
         WallSlot shownPad;
         int shownCount = -1;
+        int shownMode = -1;
 
         void Start()
         {
             if (placer == null) placer = FindAnyObjectByType<UnitPlacer>(); // one-time fallback
+            spawner = FindAnyObjectByType<WaveSpawner>();
+            pads = FindObjectsByType<WallSlot>(FindObjectsSortMode.None);
             WeaponData[] units = placer != null ? placer.Buildable : null;
             if (units == null || units.Length == 0) return;
 
@@ -51,6 +59,7 @@ namespace ZombieTD.UI
 
             BuildGroup(tray, "SOLDIERS", units, PadKind.Soldier);
             BuildGroup(tray, "WALLS", units, PadKind.Wall);
+            BuildGroup(tray, "BARRIERS", units, PadKind.Barrier);
             BuildPadPanel(tray);
         }
 
@@ -58,16 +67,29 @@ namespace ZombieTD.UI
         {
             if (placer == null) return;
 
+            // While a wave runs, the tray and the pad squares go away so the fight is clear; they come back between waves.
+            bool nowBuilding = spawner == null || !spawner.IsWaveActive;
+            if (building != nowBuilding)
+            {
+                building = nowBuilding;
+                if (trayCanvas != null) trayCanvas.SetActive(nowBuilding);
+                pads = FindObjectsByType<WallSlot>(FindObjectsSortMode.None); // includes pads behind sandbags built since
+                foreach (WallSlot p in pads) if (p != null) p.SetOverlayVisible(nowBuilding);
+            }
+            if (!nowBuilding) return;
+
             // A handful of cards: cheap enough to check every frame.
-            foreach (UnitCard c in cards) c.Refresh(placer.CanAddToSelected(c.Data));
+            foreach (UnitCard c in cards) { c.Refresh(placer.CanUse(c.Data)); c.SetArmed(placer.ArmedBarrier == c.Data); }
 
             WallSlot pad = placer.Selected;
             int count = pad != null ? pad.Count : -1;
-            if (pad != shownPad || count != shownCount)
+            int mode = placer.ArmedBarrier != null ? 2 : placer.SelectedBarrier != null ? 1 : 0;
+            if (pad != shownPad || count != shownCount || mode != shownMode)
             {
                 shownPad = pad;
                 shownCount = count;
-                padText.text = pad == null ? "Click a pad" : $"{pad.Count} / {pad.Capacity}";
+                shownMode = mode;
+                padText.text = mode == 2 ? "Click the road" : mode == 1 ? "Sandbags" : pad == null ? "Click a pad" : $"{pad.SquadCount} / {pad.Capacity}{(pad.HasCaptain ? " + Captain" : "")}";
             }
             bool canClear = placer.CanClearSelected;
             clearButton.interactable = canClear;
@@ -85,6 +107,7 @@ namespace ZombieTD.UI
         RectTransform BuildCanvasAndPanel()
         {
             var canvasGo = new GameObject("UnitTrayCanvas");
+            trayCanvas = canvasGo;
             canvasGo.transform.SetParent(transform, false);
             Canvas canvas = canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -99,14 +122,14 @@ namespace ZombieTD.UI
             var panel = new GameObject("Tray", typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup), typeof(ContentSizeFitter));
             var rt = (RectTransform)panel.transform;
             rt.SetParent(canvasGo.transform, false);
-            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(0f, -topOffset);
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, bottomOffset);
             panel.GetComponent<Image>().color = panelColor;
 
             HorizontalLayoutGroup layout = panel.GetComponent<HorizontalLayoutGroup>();
             layout.spacing = groupSpacing;
             layout.padding = new RectOffset(12, 12, 8, 10);
-            layout.childAlignment = TextAnchor.UpperCenter;
+            layout.childAlignment = TextAnchor.LowerCenter;
             layout.childControlWidth = layout.childControlHeight = true;
             layout.childForceExpandWidth = layout.childForceExpandHeight = false;
 

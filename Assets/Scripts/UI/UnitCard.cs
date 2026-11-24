@@ -10,6 +10,8 @@ namespace ZombieTD.UI
         WeaponData data;
         UnitPlacer placer;
         CanvasGroup group;
+        UnityEngine.UI.Image background;
+        Color normalColor;
 
         public WeaponData Data => data;
 
@@ -19,6 +21,14 @@ namespace ZombieTD.UI
             placer = unitPlacer;
             group = GetComponent<CanvasGroup>();
             if (group == null) group = gameObject.AddComponent<CanvasGroup>();
+            background = GetComponent<UnityEngine.UI.Image>();
+            if (background != null) normalColor = background.color;
+        }
+
+        /// <summary>Lights the card while its barrier is being placed.</summary>
+        public void SetArmed(bool armed)
+        {
+            if (background != null) background.color = armed ? new Color(0.2f, 0.55f, 0.3f, 0.98f) : normalColor;
         }
 
         /// <summary>Dims the card when it can't be added right now (no pad selected, pad full or wrong kind, can't afford).</summary>
@@ -26,7 +36,9 @@ namespace ZombieTD.UI
 
         public void OnPointerClick(PointerEventData e)
         {
-            if (e.button == PointerEventData.InputButton.Left) placer.TryAddToSelected(data);
+            if (e.button != PointerEventData.InputButton.Left) return;
+            if (data.padKind == ZombieTD.Maze.PadKind.Barrier) placer.ToggleBarrier(data); // sandbags: then click the road
+            else placer.TryAddToSelected(data);
         }
     }
 }

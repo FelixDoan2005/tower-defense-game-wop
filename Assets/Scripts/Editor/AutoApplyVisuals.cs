@@ -56,6 +56,7 @@ namespace ZombieTD.EditorTools
             if (ZombieHierarchy.EnsureOnce()) changed = true; // "Zombies" folder in the Hierarchy (first load only)
             if (PadTool.EnsureOnce(level)) changed = true; // placement pads as individual scene objects (first load only)
 
+            FireScatterTool.EnsureOnce(); // brings the fires back if the scene has none
             PadTool.EnsureFrontPadsOnce(level); // wall pads in front of the police cars (scenes built before the Shotgun Wall)
 
             // Rifleman + drag-and-drop placement (only if the soldier pack is imported and the scene has none yet).

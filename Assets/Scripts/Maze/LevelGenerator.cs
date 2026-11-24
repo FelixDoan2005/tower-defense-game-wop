@@ -172,6 +172,7 @@ namespace ZombieTD.Maze
             slot = null;
             if (grid == null) Generate();
             if (slotList == null || ray.direction.y > -0.0001f) return false;
+            slotList.RemoveAll(s => s == null); // pads that went with a broken sandbag wall
 
             float bestT = float.MaxValue;
             foreach (WallSlot s in slotList)
@@ -184,6 +185,9 @@ namespace ZombieTD.Maze
             }
             return slot != null;
         }
+
+        /// <summary>Adds a pad made while playing (behind a sandbag wall) so it can be clicked.</summary>
+        public void AddSlot(WallSlot slot) { if (slot != null && !slotList.Contains(slot)) slotList.Add(slot); }
 
         void BuildVisuals()
         {

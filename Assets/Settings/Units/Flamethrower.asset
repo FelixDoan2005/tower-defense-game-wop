@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3823035ffd5bab42a9b417f52413ec2, type: 3}
+  m_Name: Flamethrower
+  m_EditorClassIdentifier: Assembly-CSharp::ZombieTD.Towers.WeaponData
+  displayName: Flamethrower
+  cost: 85
+  unitPrefab: {fileID: 1858182253611923753, guid: 45c5ced8ab17ff84a8caa6b17295b624, type: 3}
+  icon: {fileID: 0}
+  padKind: 0
+  slotCapacity: 20
+  formationSpacing: 0.5
+  setupVersion: 4
+  health: 40
+  range: 11
+  fireRate: 10
+  defaultTargetMode: 1
+  turnSpeed: 420
+  aimTolerance: 16
+  shootOverOwnBuilding: 0
+  groundOnly: 1
+  damage: 1.5
+  knockback: 0.8
+  splashRadius: 1.4
+  splashDamageFraction: 0.7
+  burnDps: 8
+  burnSeconds: 3
+  coneDegrees: 40
+  slowFactor: 0.4
+  slowSeconds: 0.6
+  auraRadius: 0
+  auraFireRate: 1.3
+  auraFireRateOnGround: 2
+  barrierPrefab: {fileID: 0}
+  damageOnRoof: 1
+  damageOnGround: 1
+  splashOnRoof: 1
+  splashOnGround: 1
+  magazineSize: 100
+  reloadTime: 3
+  reloadVersion: 1
+  spreadDegrees: 0
+  pellets: 1
+  hitRadius: 0.45
+  effectEvery: 1
+  streamPuffs: 0
+  muzzleVfx: {fileID: 9072786139648489516, guid: 91c23461f2e1b4b4aa18d55c34b0e74f, type: 3}
+  hitVfx: {fileID: 1960381845162301758, guid: 4aa3374bd84d0014bae6889f1276ba92, type: 3}
+  tracerPrefab: {fileID: 0}
+  tracerLife: 0
+  shakeOnFire: 0.0005
+  shakeOnImpact: 0
+  fireSound: {fileID: 0}
+  fireVolume: 0.6

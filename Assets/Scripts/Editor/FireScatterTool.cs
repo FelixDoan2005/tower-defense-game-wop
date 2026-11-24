@@ -32,6 +32,17 @@ namespace ZombieTD.EditorTools
         [MenuItem("Tools/Fire/Reset Fire (deletes your changes)")]
         static void Reset() => Run(true);
 
+        /// <summary>Scatters the fires if the open scene has none, once per project (the fires were lost when the scene wasn't saved).</summary>
+        public static void EnsureOnce()
+        {
+            string key = "ZombieTD.FiresRestored." + Application.dataPath;
+            if (EditorPrefs.GetBool(key, false)) return;
+            if (GameObject.Find("Fires") != null) { EditorPrefs.SetBool(key, true); return; }
+            if (Object.FindAnyObjectByType<LevelGenerator>() == null || !HasPack()) return;
+            EditorPrefs.SetBool(key, true);
+            Run(false);
+        }
+
         static void Run(bool reset)
         {
             GameObject existing = GameObject.Find("Fires");

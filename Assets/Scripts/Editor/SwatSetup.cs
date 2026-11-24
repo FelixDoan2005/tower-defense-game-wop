@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using ZombieTD.Core;
 using ZombieTD.Towers;
 using Object = UnityEngine.Object;
 
@@ -28,6 +29,7 @@ namespace ZombieTD.EditorTools
             public string asset, display, weapon;
             public int skin, cost;
             public float weaponLength;
+            public bool captain; // no gun fire: a Captain's aura speeds up his neighbours
             public Action<WeaponData> stats;
             public Func<WeaponData, WeaponData> effects; // receives the rifleman (for shared effects) and fills this unit's
         }
@@ -73,6 +75,29 @@ namespace ZombieTD.EditorTools
             },
             new Spec
             {
+                asset = "Flamethrower", display = "Flamethrower", skin = 1, weapon = "SMG_Q", weaponLength = 0.7f, cost = 85,
+                stats = d =>
+                {
+                    d.range = 11f; d.fireRate = 10f; d.damage = 1.5f;
+                    d.coneDegrees = 40f; d.slowFactor = 0.4f; d.slowSeconds = 0.6f; d.knockback = 0.8f; // sweeps and holds back a crowd           // short range, a stream of fire
+                    d.groundOnly = true; d.streamPuffs = 0; d.burnDps = 8f; d.burnSeconds = 3f;                        // everything it touches keeps burning
+                    d.splashRadius = 1.4f; d.splashDamageFraction = 0.7f;
+                    d.magazineSize = 100; d.reloadTime = 3f;
+                    d.turnSpeed = 420f; d.aimTolerance = 16f; d.effectEvery = 1; d.shakeOnFire = 0.0005f;
+                },
+            },
+            new Spec
+            {
+                asset = "Captain", display = "Captain", skin = 2, weapon = "Pistol_F", weaponLength = 0.3f, cost = 150, captain = true,
+                stats = d =>
+                {
+                    d.range = 0f; d.fireRate = 1f; d.damage = 0f; d.magazineSize = 0; // he doesn't shoot: his aura does the work
+                    d.auraRadius = 12f; d.auraFireRate = 1.3f; d.auraFireRateOnGround = 2f;
+                    d.health = 60f;                                            // on the road he is a big prize for the zombies
+                },
+            },
+            new Spec
+            {
                 asset = "Cop", display = "Cop", skin = 4, weapon = "Pistol_F", weaponLength = 0.3f, cost = 12,
                 stats = d =>
                 {
@@ -87,6 +112,11 @@ namespace ZombieTD.EditorTools
         public static void EnsureUnits()
         {
             if (AssetDatabase.LoadAssetAtPath<GameObject>($"{Pack}/Prefabs/Characters/Character_SWAT_A_1.prefab") == null) return; // pack not imported
+
+            EnsureCaptainMarker();
+            // The flamethrower's flame is checked every time (one-time rebuild), even when every unit already exists.
+            var flamer = AssetDatabase.LoadAssetAtPath<WeaponData>($"{SoldierSetup.UnitsDir}/Flamethrower.asset");
+            if (flamer != null) EnsureFlameFx(flamer);
 
             Spec[] specs = Specs();
             if (specs.All(s => File.Exists($"{SoldierSetup.UnitsDir}/{s.asset}.asset"))) return; // all there
@@ -133,6 +163,12 @@ namespace ZombieTD.EditorTools
                     if (data.muzzleVfx == null) data.muzzleVfx = SoldierSetup.EnsureEffect($"{Wfx}/MuzzleFlashes/4Planes/WFX_MF 4P RIFLE2.prefab", $"{Out}/Shotgun_MuzzleFlash.prefab", 0.9f);
                     if (data.hitVfx == null) data.hitVfx = SoldierSetup.EnsureEffect($"{Wfx}/Explosions/WFX_Explosion Small.prefab", $"{Out}/Shotgun_Blast.prefab", 0.3f);
                     if (data.tracerPrefab == null) data.tracerPrefab = rifle.tracerPrefab;
+                    break;
+                case "Flamethrower":
+                    EnsureFlameFx(data);
+                    break; // no tracer: it is a stream of flame
+                case "Captain":
+                    if (data.hitVfx == null) data.hitVfx = rifle.hitVfx;
                     break;
                 case "Cop":
                     if (data.muzzleVfx == null) data.muzzleVfx = SoldierSetup.EnsureEffect($"{Wfx}/MuzzleFlashes/4Planes/WFX_MF 4P RIFLE1.prefab", $"{Out}/Pistol_MuzzleFlash.prefab", 0.25f);
@@ -207,6 +243,15 @@ namespace ZombieTD.EditorTools
 
             Transform gun = AttachWeapon(root, model.transform, s.weapon, s.weaponLength);
 
+            if (s.captain)
+            {
+                root.AddComponent<CommanderTower>();
+                AddCaptainRing(root.transform);
+                GameObject savedCaptain = PrefabUtility.SaveAsPrefabAsset(root, path);
+                Object.DestroyImmediate(root);
+                return savedCaptain.GetComponent<Tower>();
+            }
+
             var tower = root.AddComponent<SoldierTower>();
             var so = new SerializedObject(tower);
             so.FindProperty("hitScatter").floatValue = 0.08f;
@@ -221,6 +266,125 @@ namespace ZombieTD.EditorTools
             GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, path);
             Object.DestroyImmediate(root);
             return saved.GetComponent<Tower>();
+        }
+
+        // The flamethrower's fire: a light, home-made flame stream (one particle system, dim additive orange). The big
+        // fire packs stacked dozens of bright layers per shot and blew the screen out to white and black.
+        static void EnsureFlameFx(WeaponData data)
+        {
+            string key = "ZombieTD.FlameVfxVersion." + Application.dataPath;
+            string muzzlePath = $"{Out}/Flame_Muzzle.prefab", hitPath = $"{Out}/Flame_Hit.prefab";
+            if (EditorPrefs.GetInt(key, 0) < 5)
+            {
+                AssetDatabase.DeleteAsset(muzzlePath);
+                AssetDatabase.DeleteAsset(hitPath);
+                data.muzzleVfx = null;
+                data.hitVfx = null;
+                data.streamPuffs = 0;
+                data.effectEvery = 1;
+                EditorPrefs.SetInt(key, 5);
+            }
+            if (data.muzzleVfx == null) data.muzzleVfx = BuildFlame(muzzlePath, true);
+            if (data.hitVfx == null) data.hitVfx = BuildFlame(hitPath, false);
+            EditorUtility.SetDirty(data);
+            AssetDatabase.SaveAssets();
+        }
+
+        static Material FlameMaterial()
+        {
+            const string path = "Assets/Materials/FlameStream.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat != null) return mat;
+            mat = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+            mat.SetTexture("_BaseMap", Resources.GetBuiltinResource<Texture2D>("Default-Particle.psd"));
+            mat.SetColor("_BaseColor", Color.white);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 2f);
+            mat.SetFloat("_SrcBlend", 5f);
+            mat.SetFloat("_DstBlend", 1f);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = 3000;
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
+        }
+
+        // stream = a short jet of flame shot forward from the muzzle; otherwise a small burst where it lands.
+        static GameObject BuildFlame(string path, bool stream)
+        {
+            var go = new GameObject(Path.GetFileNameWithoutExtension(path));
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = ps.main;
+            main.loop = false;
+            main.playOnAwake = true;
+            main.duration = 0.5f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 60;
+            main.stopAction = ParticleSystemStopAction.None;
+            main.startLifetime = stream ? new ParticleSystem.MinMaxCurve(0.38f, 0.5f) : new ParticleSystem.MinMaxCurve(0.3f, 0.5f);
+            main.startSpeed = stream ? new ParticleSystem.MinMaxCurve(18f, 25f) : new ParticleSystem.MinMaxCurve(1f, 3f);
+            main.startSize = stream ? new ParticleSystem.MinMaxCurve(0.6f, 1.1f) : new ParticleSystem.MinMaxCurve(0.5f, 0.9f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.6f, 0.2f, 0.55f), new Color(1f, 0.35f, 0.08f, 0.55f));
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)(stream ? 7 : 5)) });
+
+            var shape = ps.shape;
+            if (stream) { shape.shapeType = ParticleSystemShapeType.Cone; shape.angle = 18f; shape.radius = 0.05f; }
+            else { shape.shapeType = ParticleSystemShapeType.Sphere; shape.radius = 0.25f; }
+
+            var size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.5f), new Keyframe(1f, 1.7f)));
+
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.85f, 0.4f), 0f), new GradientColorKey(new Color(0.9f, 0.2f, 0.05f), 1f) },
+                      new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.7f, 0.5f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = FlameMaterial();
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+
+            var vfx = go.AddComponent<PooledVfx>();
+            var so = new SerializedObject(vfx);
+            so.FindProperty("lifetime").floatValue = 1f;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            GameObject saved = PrefabUtility.SaveAsPrefabAsset(go, path);
+            Object.DestroyImmediate(go);
+            return saved;
+        }
+
+        // The Captain's marker (a small red diamond over his head) is made at runtime by CommanderTower. This only removes
+        // the old glowing gold disc from the prefab.
+        static void AddCaptainRing(Transform root)
+        {
+            foreach (string n in new[] { "CaptainRing", "CaptainMarker" })
+            {
+                Transform old = root.Find(n);
+                if (old != null) Object.DestroyImmediate(old.gameObject);
+            }
+        }
+
+        static void EnsureCaptainMarker()
+        {
+            string path = $"{Out}/Captain.prefab";
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null) return;
+            GameObject contents = PrefabUtility.LoadPrefabContents(path);
+            if (contents.transform.Find("CaptainRing") != null || contents.transform.Find("CaptainMarker") != null)
+            {
+                AddCaptainRing(contents.transform);
+                PrefabUtility.SaveAsPrefabAsset(contents, path);
+            }
+            PrefabUtility.UnloadPrefabContents(contents);
         }
 
         // Puts the gun in the right hand at the default pose, sized to its length and pointing forward.

@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3823035ffd5bab42a9b417f52413ec2, type: 3}
+  m_Name: Captain
+  m_EditorClassIdentifier: Assembly-CSharp::ZombieTD.Towers.WeaponData
+  displayName: Captain
+  cost: 150
+  unitPrefab: {fileID: 6506452363826560695, guid: 8677d3fd0b6b21740baff013164575e2, type: 3}
+  icon: {fileID: 0}
+  padKind: 0
+  slotCapacity: 20
+  formationSpacing: 0.5
+  setupVersion: 4
+  health: 60
+  range: 0
+  fireRate: 1
+  defaultTargetMode: 1
+  turnSpeed: 540
+  aimTolerance: 8
+  shootOverOwnBuilding: 0
+  damage: 0
+  knockback: 0
+  splashRadius: 0
+  splashDamageFraction: 0.5
+  burnDps: 0
+  burnSeconds: 3
+  auraRadius: 12
+  auraFireRate: 1.3
+  auraFireRateOnGround: 2
+  barrierPrefab: {fileID: 0}
+  damageOnRoof: 1
+  damageOnGround: 1
+  splashOnRoof: 1
+  splashOnGround: 1
+  magazineSize: 0
+  reloadTime: 2.5
+  reloadVersion: 1
+  spreadDegrees: 0
+  pellets: 1
+  hitRadius: 0.45
+  effectEvery: 1
+  muzzleVfx: {fileID: 0}
+  hitVfx: {fileID: 7247980624931371095, guid: 7be4e7f27c7cf6d4cad80452a1a558b1, type: 3}
+  tracerPrefab: {fileID: 0}
+  tracerLife: 0
+  shakeOnFire: 0
+  shakeOnImpact: 0
+  fireSound: {fileID: 0}
+  fireVolume: 0.6

@@ -12,6 +12,9 @@ namespace ZombieTD.Towers
     /// </summary>
     public class SoldierTower : Tower
     {
+        /// <summary>Soldiers standing on the road do this much more damage than on a roof (they risk being attacked).</summary>
+        public const float GroundDamageBonus = 1.5f;
+
         static readonly Zombie[] HitBuffer = new Zombie[64]; // shared scratch buffer, main thread only
 
         [Header("Soldier")]
@@ -95,7 +98,7 @@ namespace ZombieTD.Towers
 
             // Standing on the road or on a roof changes how hard this unit hits (a shotgun is a street weapon).
             bool onRoad = Slot != null && Slot.IsGround;
-            float damage = weapon.damage * (onRoad ? weapon.damageOnGround : weapon.damageOnRoof);
+            float damage = weapon.damage * (onRoad ? weapon.damageOnGround * GroundDamageBonus : weapon.damageOnRoof); // the road is risky, so it pays
             float splashRadius = weapon.splashRadius * (onRoad ? weapon.splashOnGround : weapon.splashOnRoof);
 
             // A shotgun fires several pellets at once, each scattering on its own inside the cone.
@@ -110,10 +113,11 @@ namespace ZombieTD.Towers
                 if (weapon.spreadDegrees > 0f) ScatterShot(muzzle, aimPoint, out victim, out impact);
                 if (p == 0) { firstImpact = impact; firstVictim = victim; }
 
-                if (victim != null)
+                if (victim != null && weapon.coneDegrees <= 0f) // a cone weapon hurts everything in its cone below instead
                 {
                     if (weapon.knockback > 0f) victim.Knockback(dir * weapon.knockback);
                     victim.TakeDamage(damage);
+                    if (weapon.burnDps > 0f) victim.Ignite(weapon.burnDps, weapon.burnSeconds);
                 }
 
                 if (showEffects)
@@ -131,6 +135,8 @@ namespace ZombieTD.Towers
                 }
             }
 
+            if (weapon.coneDegrees > 0f) Cone(dir, damage);
+
             // One blast for the whole shot, where the first pellet landed.
             if (splashRadius > 0f) Splash(firstImpact, splashRadius, damage * weapon.splashDamageFraction, firstVictim);
             if (weapon.shakeOnImpact > 0f) ZombieTD.CameraSystem.CameraRig.ShakeAt(firstImpact, weapon.shakeOnImpact);
@@ -144,12 +150,40 @@ namespace ZombieTD.Towers
                 }
                 Vector3 shotDir = firstImpact - muzzle;
                 PooledVfx.Spawn(weapon.muzzleVfx, muzzle, shotDir.sqrMagnitude > 0f ? Quaternion.LookRotation(shotDir) : transform.rotation);
+                for (int i = 1; i <= weapon.streamPuffs && shotDir.sqrMagnitude > 0f; i++) // fire all the way from the gun to the target
+                    PooledVfx.Spawn(weapon.muzzleVfx, Vector3.Lerp(muzzle, firstImpact, i / (weapon.streamPuffs + 1f)), Quaternion.LookRotation(shotDir));
             }
 
             // The shoot animation restarts only with the effects: at 30 shots a second, restarting it every bullet would freeze it on frame 1.
             if (animator != null && showEffects) animator.CrossFadeInFixedTime(shootHash, 0.04f, 0, 0f);
             else if (animator == null) kick = 1f; // no animation: kick the whole body back instead
             PlayFireFeedback();
+        }
+
+        // Everything inside the cone in front of the unit, out to its range, is hit: burned, slowed and pushed back.
+        void Cone(Vector3 dir, float damage)
+        {
+            ZombieManager zm = ZombieManager.Instance;
+            if (zm == null) return;
+            Vector3 origin = transform.position;
+            float range = weapon.range, cosHalf = Mathf.Cos(weapon.coneDegrees * 0.5f * Mathf.Deg2Rad);
+
+            int n = zm.Spatial.Query(origin, range, HitBuffer);
+            for (int i = 0; i < n; i++)
+            {
+                Zombie z = HitBuffer[i];
+                HitBuffer[i] = null;
+                if (!z.IsAlive) continue;
+                Vector3 to = z.Position - origin;
+                to.y = 0f;
+                float d = to.magnitude;
+                if (d > range || (d > 0.5f && Vector3.Dot(to / d, dir) < cosHalf)) continue;
+
+                z.TakeDamage(damage);
+                if (weapon.burnDps > 0f) z.Ignite(weapon.burnDps, weapon.burnSeconds);
+                if (weapon.slowSeconds > 0f) z.Slow(weapon.slowFactor, weapon.slowSeconds);
+                if (weapon.knockback > 0f) z.Knockback(dir * weapon.knockback * (1f - 0.5f * d / range));
+            }
         }
 
         // Hurts everything near the impact, less toward the edge, and shoves it outward a little.
@@ -171,6 +205,7 @@ namespace ZombieTD.Towers
                 float falloff = 1f - 0.6f * Mathf.Clamp01(d / radius);
                 if (weapon.knockback > 0f && d > 0.01f) z.Knockback(away / d * (weapon.knockback * falloff));
                 z.TakeDamage(damage * falloff);
+                if (weapon.burnDps > 0f) z.Ignite(weapon.burnDps, weapon.burnSeconds);
             }
         }
 

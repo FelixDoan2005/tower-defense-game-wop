@@ -36,9 +36,9 @@ namespace ZombieTD.UI
             button = new GameObject("StartWave", typeof(RectTransform), typeof(Image), typeof(Button));
             var rt = (RectTransform)button.transform;
             rt.SetParent(canvasGo.transform, false);
-            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0f);
-            rt.anchoredPosition = new Vector2(0f, 40f);
-            rt.sizeDelta = new Vector2(380f, 84f);
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0f); // bottom-right corner, clear of the tray
+            rt.anchoredPosition = new Vector2(-24f, 24f);
+            rt.sizeDelta = new Vector2(250f, 62f);
             button.GetComponent<Image>().color = new Color(0.12f, 0.62f, 0.28f, 0.95f);
             button.GetComponent<Button>().onClick.AddListener(() => spawner.SkipCountdown());
 
@@ -50,7 +50,7 @@ namespace ZombieTD.UI
             trt.offsetMin = trt.offsetMax = Vector2.zero;
             TextMeshProUGUI t = textGo.AddComponent<TextMeshProUGUI>();
             t.alignment = TextAlignmentOptions.Center;
-            t.fontSize = 38;
+            t.fontSize = 26;
             t.fontStyle = FontStyles.Bold;
             t.color = Color.white;
             t.raycastTarget = false;

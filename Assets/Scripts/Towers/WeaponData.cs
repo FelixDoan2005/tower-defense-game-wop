@@ -49,6 +49,7 @@ namespace ZombieTD.Towers
         [Tooltip("For long-range units on a roof (snipers): shots arc over the rooftops, so buildings never block them (zombies are always on the road). " +
                  "Without it, a shallow shot along the street clips the buildings beside it and is refused.")]
         public bool shootOverOwnBuilding;
+        [Tooltip("Can only stand on the road (pads behind police cars and behind sandbags), never on a roof.")] public bool groundOnly;
 
         [Header("Damage")]
         public float damage = 9f;
@@ -57,6 +58,21 @@ namespace ZombieTD.Towers
         [Header("Splash (area damage)")]
         [Min(0f), Tooltip("0 = none. Otherwise everything within this radius of where the shot lands is hurt too.")] public float splashRadius;
         [Range(0f, 1f), Tooltip("Splash damage as a fraction of the shot's damage (it also fades toward the edge).")] public float splashDamageFraction = 0.5f;
+
+        [Header("Burning (flamethrower)")]
+        [Min(0f), Tooltip("Damage per second to a zombie set alight by this unit's shots. 0 = none.")] public float burnDps;
+        [Min(0f), Tooltip("Seconds a zombie keeps burning after being hit.")] public float burnSeconds = 3f;
+        [Range(0f, 120f), Tooltip("0 = off. Otherwise every shot hits every zombie inside this cone (degrees, full width) out to the range: a sweeping stream of fire.")] public float coneDegrees;
+        [Range(0.05f, 1f), Tooltip("Zombies hit move at this fraction of their speed for Slow Seconds.")] public float slowFactor = 1f;
+        [Min(0f)] public float slowSeconds;
+
+        [Header("Aura (Captain)")]
+        [Min(0f), Tooltip("Units within this distance of the Captain fire faster. 0 = this unit has no aura.")] public float auraRadius;
+        [Min(1f), Tooltip("Fire-rate multiplier for units in the aura while the Captain stands on a roof.")] public float auraFireRate = 1.3f;
+        [Min(1f), Tooltip("Fire-rate multiplier while the Captain stands on the road: the strongest buff in the game, but he can be killed.")] public float auraFireRateOnGround = 2f;
+
+        [Header("Barrier (sandbags)")]
+        [Tooltip("Set only for a barrier: the wall that gets placed anywhere on the road (padKind = Barrier). Its hit points come from Health above.")] public Barrier barrierPrefab;
 
         [Header("Where it stands (multipliers)")]
         [Min(0f), Tooltip("Damage multiplier when the unit stands on a roof pad.")] public float damageOnRoof = 1f;
@@ -77,6 +93,7 @@ namespace ZombieTD.Towers
         [Min(1), Tooltip("Show the muzzle flash, tracer and hit effect on every Nth shot (keeps very fast guns cheap).")] public int effectEvery = 1;
 
         [Header("Effects")]
+        [Min(0), Tooltip("A flame stream: the muzzle effect is repeated this many times along the line from the gun to the target, so there's no gap. 0 = off.")] public int streamPuffs;
         public GameObject muzzleVfx;
         public GameObject hitVfx;
         public Tracer tracerPrefab;

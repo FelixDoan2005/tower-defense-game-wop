@@ -24576,6 +24576,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ZombieTD.Core.PooledVfx
   lifetime: 1.05
+  brightness: 0.3
 --- !u!1 &7772628787261875390
 GameObject:
   m_ObjectHideFlags: 0

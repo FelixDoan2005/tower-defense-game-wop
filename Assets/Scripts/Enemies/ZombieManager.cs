@@ -21,7 +21,7 @@ namespace ZombieTD.Enemies
 
         [Header("Attacks on units")]
         [SerializeField, Tooltip("Damage per second each zombie touching a pad on the road deals to the units on it.")]
-        float damagePerZombie = 3f;
+        float unitDamagePerZombie = 10f;
 
         [SerializeField, Tooltip("Zombies this close to a unit standing on the road leave the path and go for it.")]
         float unitAggroRadius = 14f;
@@ -113,7 +113,7 @@ namespace ZombieTD.Enemies
                 if (pad == null) { pads.RemoveAt(i); continue; }
                 int n = Spatial.Query(pad.MountPoint, pad.ContactRadius + 1.2f, contactBuffer);
                 for (int k = 0; k < n; k++) contactBuffer[k] = null;
-                if (n > 0) pad.Damage(n * damagePerZombie * dt);
+                if (n > 0) pad.Damage(n * unitDamagePerZombie * dt);
             }
         }
 

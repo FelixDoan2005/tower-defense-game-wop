@@ -15,7 +15,7 @@ namespace ZombieTD.Towers
             UnitEntry[] entries = GetComponentsInChildren<UnitEntry>(false);
             var list = new List<WeaponData>(entries.Length);
             foreach (UnitEntry e in entries)
-                if (e.InTray && e.Data != null && e.Data.unitPrefab != null) list.Add(e.Data);
+                if (e.InTray && e.Data != null && (e.Data.unitPrefab != null || e.Data.barrierPrefab != null)) list.Add(e.Data);
             return list.ToArray();
         }
     }

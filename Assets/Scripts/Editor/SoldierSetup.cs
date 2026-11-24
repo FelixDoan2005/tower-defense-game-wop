@@ -51,6 +51,7 @@ namespace ZombieTD.EditorTools
             MigrateExisting(); // older rifleman assets get updated once, even if the scene already has the system
             EnsureReloadDefaults();
             SwatSetup.EnsureUnits(); // SWAT rifleman, sniper, shotgunner and cop, once their pack is imported
+            BarrierSetup.EnsureBarrier(); // sandbag walls, from the Sandbags pack
             ShieldWallPalette.EnsureWallUnit(); // the Shotgun Wall (five shotgunners with shields), built from the shotgunner
 
             var existingPlacer = Object.FindAnyObjectByType<UnitPlacer>();
@@ -93,7 +94,7 @@ namespace ZombieTD.EditorTools
         static void EnsureReloadDefaults()
         {
             ApplyReload("Rifleman", 20, 2.5f);
-            ApplyReload("MachineGunner", 150, 4f);
+            ApplyReload("MachineGunner", 600, 4f);
         }
 
         static void ApplyReload(string assetName, int magazine, float reload)
@@ -113,7 +114,7 @@ namespace ZombieTD.EditorTools
         static void EnsureRoster(UnitPlacer placer)
         {
             var units = new List<WeaponData>();
-            foreach (string file in new[] { "Rifleman", "MachineGunner", "SwatRifleman", "Cop", "Shotgunner", "Sniper", "ShotgunWall" })
+            foreach (string file in new[] { "Rifleman", "MachineGunner", "SwatRifleman", "Cop", "Shotgunner", "Sniper", "ShotgunWall", "Flamethrower", "Captain", "Sandbags" })
             {
                 var d = AssetDatabase.LoadAssetAtPath<WeaponData>($"{UnitsDir}/{file}.asset");
                 if (d != null) units.Add(d);

@@ -103,8 +103,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: be81329183c515c4eabe7aa1f095b1c5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ZombieTD.Enemies.Zombie
-  baseHealth: 12
-  baseSpeed: 2
+  baseHealth: 30
+  baseSpeed: 5
   speedVariance: 0.2
   attackDps: 0.12
   baseReward: 2

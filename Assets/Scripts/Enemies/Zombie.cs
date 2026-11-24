@@ -59,6 +59,8 @@ namespace ZombieTD.Enemies
         float speed, phase, lane;
         int reward;
         Vector3 knockback;
+        float burnLeft, burnDps;
+        float slowLeft, slowFactor = 1f;
         Quaternion facing = Quaternion.identity;
 
         void Awake()
@@ -82,6 +84,8 @@ namespace ZombieTD.Enemies
             phase = Random.value * 100f;
             lane = Random.Range(-laneSpread, laneSpread) * grid.CellSize;
             knockback = Vector3.zero;
+            burnLeft = 0f;
+            slowLeft = 0f;
             Velocity = Vector3.zero;
             Position = groundPos;
             SpatialCell = -1;
@@ -100,6 +104,13 @@ namespace ZombieTD.Enemies
         /// <summary>Per-frame movement, driven by ZombieManager.</summary>
         public void Tick(float dt, float time)
         {
+            if (burnLeft > 0f)
+            {
+                burnLeft -= dt;
+                TakeDamage(burnDps * dt);
+                if (!IsAlive) return; // burned to death: already returned to the pool
+            }
+
             int cell = grid.WorldToIndex(Position);
             Vector3 desired = Vector3.zero;
             int nextCell = cell >= 0 ? flow.NextAt(cell) : -1;
@@ -147,11 +158,14 @@ namespace ZombieTD.Enemies
             float len = desired.magnitude;
             if (len > 1f) desired /= len;
 
-            Vector3 move = desired * speed + knockback;
+            float pace = speed;
+            if (slowLeft > 0f) { slowLeft -= dt; pace *= slowFactor; } // caught in a flamethrower: staggering
+            Vector3 move = desired * pace + knockback;
             knockback *= Mathf.Exp(-knockbackDamping * dt);
 
             Vector3 newPos = ResolveWalls(Position, Position + move * dt);
-            Velocity = (newPos - Position) / dt;
+            newPos = ZombieTD.Towers.Barrier.Resolve(Position, newPos, bodyRadius, dt); // sandbag walls hold them until they break through
+            Velocity = dt > 0f ? (newPos - Position) / dt : Vector3.zero;
             Position = newPos;
 
             Vector3 flat = Velocity;
@@ -169,6 +183,22 @@ namespace ZombieTD.Enemies
             if (!IsAlive) return;
             Health -= amount;
             if (Health <= 0f) Die(true);
+        }
+
+        /// <summary>Sets the zombie alight: it takes dps damage every second for the given time (a stronger fire replaces a weaker one).</summary>
+        public void Ignite(float dps, float seconds)
+        {
+            if (!IsAlive || dps <= 0f) return;
+            burnDps = Mathf.Max(burnLeft > 0f ? burnDps : 0f, dps);
+            burnLeft = Mathf.Max(burnLeft, seconds);
+        }
+
+        /// <summary>Slows the zombie to factor x its speed for the given time (the strongest slow wins).</summary>
+        public void Slow(float factor, float seconds)
+        {
+            if (!IsAlive || seconds <= 0f) return;
+            slowFactor = slowLeft > 0f ? Mathf.Min(slowFactor, factor) : factor;
+            slowLeft = Mathf.Max(slowLeft, seconds);
         }
 
         /// <summary>Adds a horizontal shove (decays over time; walls still block it).</summary>
