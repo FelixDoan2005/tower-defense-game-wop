@@ -18,6 +18,8 @@ namespace ZombieTD.Enemies
 
         [Header("Waves")]
         [SerializeField, Min(1)] int totalWaves = 20;
+        [SerializeField, Tooltip("On: waves only start when you press Start Wave (or Space), so you can build first. Off: the countdown below starts them.")]
+        bool manualStart = true;
         [SerializeField] float firstWaveDelay = 15f;
         [SerializeField] float timeBetweenWaves = 10f;
 
@@ -39,10 +41,17 @@ namespace ZombieTD.Enemies
         [Header("Pooling")]
         [SerializeField] int prewarmCount = 1500;
 
+        [Header("Horde size (multiplies the numbers above)")]
+        [SerializeField, Min(1f), Tooltip("Zombie count and spawn rate are multiplied by this: tiny zombies, huge crowds.")] float hordeScale = 6f;
+        [SerializeField, Tooltip("Alive-zombie cap used if it is higher than Max Alive.")] int hordeMaxAlive = 6000;
+        [SerializeField, Tooltip("Pool size created at startup if it is higher than Prewarm Count.")] int hordePrewarm = 3000;
+
         public int CurrentWave { get; private set; }
         public int TotalWaves => totalWaves;
         public bool IsWaveActive { get; private set; }
         public float Countdown { get; private set; }
+        /// <summary>True when waves wait for the player to press Start.</summary>
+        public bool ManualStart => manualStart;
         public int RemainingToSpawn { get; private set; }
 
         /// <summary>Raised with the wave number when a wave begins spawning.</summary>
@@ -51,12 +60,13 @@ namespace ZombieTD.Enemies
         MazeGrid grid;
         float spawnRate, spawnAccumulator, healthMul, speedMul, rewardMul;
         int spawnCursor;
+        bool startRequested;
 
         void Start()
         {
             if (zombies == null) zombies = ZombieManager.Instance;
             grid = level != null ? level.Grid : zombies.Grid;
-            PoolManager.Instance.Prewarm(zombiePrefab.gameObject, prewarmCount);
+            PoolManager.Instance.Prewarm(zombiePrefab.gameObject, Mathf.Max(prewarmCount, hordePrewarm));
             Countdown = firstWaveDelay;
             GameManager.Instance.SetWave(0, totalWaves);
         }
@@ -69,17 +79,22 @@ namespace ZombieTD.Enemies
 
             if (!IsWaveActive)
             {
-                Countdown -= dt;
                 Keyboard kb = Keyboard.current;
-                if (Countdown <= 0f || (kb != null && kb.spaceKey.wasPressedThisFrame))
-                    StartWave(CurrentWave + 1);
+                bool space = kb != null && kb.spaceKey.wasPressedThisFrame;
+                if (manualStart)
+                {
+                    if (startRequested || space) StartWave(CurrentWave + 1);
+                    return;
+                }
+                Countdown -= dt;
+                if (Countdown <= 0f || space) StartWave(CurrentWave + 1);
                 return;
             }
 
             if (RemainingToSpawn > 0)
             {
                 spawnAccumulator += spawnRate * dt;
-                while (spawnAccumulator >= 1f && RemainingToSpawn > 0 && zombies.ActiveCount < maxAlive)
+                while (spawnAccumulator >= 1f && RemainingToSpawn > 0 && zombies.ActiveCount < Mathf.Max(maxAlive, hordeMaxAlive))
                 {
                     SpawnOne();
                     spawnAccumulator -= 1f;
@@ -98,20 +113,21 @@ namespace ZombieTD.Enemies
         /// <summary>Starts the next wave immediately (e.g. from a UI button).</summary>
         public void SkipCountdown()
         {
-            if (!IsWaveActive) Countdown = 0f;
+            if (!IsWaveActive) { Countdown = 0f; startRequested = true; }
         }
 
         void StartWave(int wave)
         {
             CurrentWave = wave;
             int k = wave - 1;
-            RemainingToSpawn = Mathf.RoundToInt(baseCount * Mathf.Pow(countGrowth, k));
-            spawnRate = Mathf.Min(maxSpawnRate, baseSpawnRate * Mathf.Pow(spawnRateGrowth, k));
+            RemainingToSpawn = Mathf.RoundToInt(baseCount * Mathf.Pow(countGrowth, k) * hordeScale);
+            spawnRate = Mathf.Min(maxSpawnRate * hordeScale, baseSpawnRate * Mathf.Pow(spawnRateGrowth, k) * hordeScale);
             healthMul = Mathf.Pow(healthGrowth, k);
             speedMul = Mathf.Pow(speedGrowth, k);
             rewardMul = Mathf.Pow(rewardGrowth, k);
             spawnAccumulator = 1f; // first zombie appears right away
             IsWaveActive = true;
+            startRequested = false;
             GameManager.Instance.SetWave(wave, totalWaves);
             WaveStarted?.Invoke(wave);
         }

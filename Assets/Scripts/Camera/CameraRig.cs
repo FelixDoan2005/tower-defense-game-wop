@@ -21,7 +21,7 @@ namespace ZombieTD.CameraSystem
         LevelGenerator level;
 
         [Header("View")]
-        [SerializeField, Range(30f, 89f)] float pitch = 70f;
+        [SerializeField, Range(30f, 89f)] float pitch = 81f;
         [SerializeField] float yaw;
         [SerializeField, Range(20f, 90f)] float fieldOfView = 40f;
 
@@ -65,6 +65,9 @@ namespace ZombieTD.CameraSystem
         {
             Instance = this;
             if (cam == null) cam = GetComponentInChildren<Camera>();
+            // A single bad (NaN) pixel from any shader gets smeared across the screen by bloom as flashing black and
+            // white blocks. URP's Stop NaN replaces such pixels before post-processing.
+            if (cam != null && cam.TryGetComponent(out UnityEngine.Rendering.Universal.UniversalAdditionalCameraData urp)) urp.stopNaN = true;
             distance = targetDistance = Mathf.Clamp(startDistance, minDistance, maxDistance);
         }
 
@@ -75,6 +78,7 @@ namespace ZombieTD.CameraSystem
             {
                 LevelData d = level.Level;
                 pitch = d.cameraPitch;
+                bottomEdgeMargin = d.cameraBottomMargin; // per level, so each camera view can be framed on its own
                 minDistance = d.cameraMinDistance;
                 maxDistance = Mathf.Max(d.cameraMaxDistance, minDistance);
                 distance = targetDistance = Mathf.Clamp(d.cameraStartDistance, minDistance, maxDistance);

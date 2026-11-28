@@ -27,7 +27,9 @@ namespace ZombieTD.Maze
         [SerializeField, Tooltip("Used only if Wall Variants is empty.")] Material wallMaterial;
         [SerializeField, Tooltip("Roofs and parapets.")] Material wallTopMaterial;
         [SerializeField] Material groundMaterial;
-        [SerializeField, Tooltip("Kit floor sheet material for the patterned road (see Tools > Build Kit Road Floor).")] Material floorMaterial;        [SerializeField] Material spawnMaterial;
+        [SerializeField, Tooltip("Kit floor sheet material for the patterned road (see Tools > Build Kit Road Floor).")] Material floorMaterial;        [SerializeField, Tooltip("Placement pad fill (flat colour, ignores lighting so pads read at night).")] Material padFillMaterial;
+        [SerializeField, Tooltip("Placement pad border.")] Material padEdgeMaterial;
+        [SerializeField] Material spawnMaterial;
         [SerializeField] Material goalMaterial;
         [SerializeField] Material gateMaterial;
 
@@ -35,7 +37,9 @@ namespace ZombieTD.Maze
 
         MazeGrid grid;
         LevelData level;
-        WallSlot[] slots;
+        readonly List<WallSlot> slotList = new List<WallSlot>(64);
+        Transform slotRoot;
+        bool usingAuthoredPads;
 
         /// <summary>The level data grid. Generates on first access if needed.</summary>
         public MazeGrid Grid
@@ -126,6 +130,10 @@ namespace ZombieTD.Maze
             if (fortress != null) fortress.hideFlags = HideFlags.DontSave;
             Mesh floor = MeshOf(root, "RoadFloor");
             if (floor != null) floor.hideFlags = HideFlags.DontSave;
+            Mesh pads = MeshOf(root, "PlacementPads");
+            if (pads != null) pads.hideFlags = HideFlags.DontSave;
+            Mesh carPads = MeshOf(root, "BarricadePads");
+            if (carPads != null) carPads.hideFlags = HideFlags.DontSave;
         }
 #endif
 
@@ -155,24 +163,31 @@ namespace ZombieTD.Maze
             return ScriptableObject.CreateInstance<LevelData>();
         }
 
-        /// <summary>Slot on the wall tile under a world position, if there is one.</summary>
-        public bool TryGetSlot(Vector3 worldPos, out WallSlot slot)
-        {
-            int i = Grid.WorldToIndex(worldPos);
-            slot = i >= 0 ? slots[i] : null;
-            return slot != null;
-        }
-
-        /// <summary>Intersects the ray with the wall-top plane and returns the slot it lands on.</summary>
+        /// <summary>
+        /// The pad under the cursor. Every pad is tested at its own height (roof pads high up, pads in front of the
+        /// police cars on the ground), and the one the camera ray reaches first wins.
+        /// </summary>
         public bool TryGetSlotFromRay(Ray ray, out WallSlot slot)
         {
             slot = null;
-            if (ray.direction.y > -0.0001f) return false;
-            float topY = transform.position.y + WallHeight;
-            float t = (topY - ray.origin.y) / ray.direction.y;
-            if (t < 0f) return false;
-            return TryGetSlot(ray.origin + ray.direction * t, out slot);
+            if (grid == null) Generate();
+            if (slotList == null || ray.direction.y > -0.0001f) return false;
+            slotList.RemoveAll(s => s == null); // pads that went with a broken sandbag wall
+
+            float bestT = float.MaxValue;
+            foreach (WallSlot s in slotList)
+            {
+                Vector3 c = s.MountPoint;
+                float t = (c.y - ray.origin.y) / ray.direction.y;
+                if (t < 0f || t >= bestT) continue;
+                Vector3 p = ray.origin + ray.direction * t;
+                if (Mathf.Abs(p.x - c.x) <= s.HitHalf && Mathf.Abs(p.z - c.z) <= s.HitHalf) { bestT = t; slot = s; }
+            }
+            return slot != null;
         }
+
+        /// <summary>Adds a pad made while playing (behind a sandbag wall) so it can be clicked.</summary>
+        public void AddSlot(WallSlot slot) { if (slot != null && !slotList.Contains(slot)) slotList.Add(slot); }
 
         void BuildVisuals()
         {
@@ -181,6 +196,8 @@ namespace ZombieTD.Maze
             {
                 DestroySafe(MeshOf(old, "Fortress")); // generated meshes aren't freed with their GameObjects
                 DestroySafe(MeshOf(old, "RoadFloor"));
+                DestroySafe(MeshOf(old, "PlacementPads"));
+                DestroySafe(MeshOf(old, "BarricadePads"));
                 DestroySafe(old.gameObject);
             }
 
@@ -196,6 +213,7 @@ namespace ZombieTD.Maze
 
             var mb = new MeshBuilder(styles.Count);
             MazeMeshBuilder.AddWalls(grid, level.wallHeight, mb, level.parapetHeight, level.parapetThickness);
+            List<PlacementPads.PadInfo> pads = PlacementPads.Plan(grid, level);
             Mesh mesh = mb.ToMesh("Fortress");
 
             styles.Add(OrFallback(wallTopMaterial, new Color(0.1f, 0.1f, 0.11f)));
@@ -236,14 +254,18 @@ namespace ZombieTD.Maze
                     Box(root, "Goal", Local(c) + Vector3.up * 0.03f, new Vector3(cs * 0.9f, 0.06f, cs * 0.9f), goalMat, false);
             }
 
-            BuildSlots(root);
+            BuildSlots(root, pads);
             if (level.addLights) LevelLighting.Build(root, grid, level);
 
             // Last: hand-placed police cars block the road tiles under them (after floor/slots/lights are placed).
             if (level.policeBarricade)
             {
                 var barricade = FindAnyObjectByType<PoliceBarricade>();
-                if (barricade != null) barricade.BlockTiles(grid);
+                if (barricade != null)
+                {
+                    barricade.BlockTiles(grid);
+                    BuildBarricadeSlots(root, barricade); // a squad pad in front of each car
+                }
             }
         }
 
@@ -295,33 +317,80 @@ namespace ZombieTD.Maze
         static Vector3 Axis(bool alongZ, float across, float y, float along) =>
             alongZ ? new Vector3(across, y, along) : new Vector3(along, y, across);
 
-        void BuildSlots(Transform root)
+        // Placement pads: spaced-out roof tiles, each with a WallSlot (the logical spot) and a glowing plate (the visual).
+        void BuildSlots(Transform root, List<PlacementPads.PadInfo> pads)
         {
-            slots = new WallSlot[grid.CellCount];
-            var slotRoot = new GameObject("WallSlots").transform;
-            slotRoot.SetParent(root, false);
-            int reach = Mathf.Max(1, level.slotReach);
+            slotList.Clear();
+            usingAuthoredPads = false;
 
-            for (int z = 0; z < grid.Height; z++)
-            for (int x = 0; x < grid.Width; x++)
+            // Pads you placed in the scene (Tools > Pads) take over completely: their positions are never regenerated.
+            foreach (WallSlot s in FindObjectsByType<WallSlot>(FindObjectsSortMode.None))
+                if (!s.transform.IsChildOf(transform)) slotList.Add(s);
+            if (slotList.Count > 0) { usingAuthoredPads = true; return; }
+
+            // No pads in the scene: generate a default set so the game still works.
+            slotRoot = new GameObject("WallSlots").transform;
+            slotRoot.SetParent(root, false);
+
+            foreach (PlacementPads.PadInfo p in pads)
             {
-                if (grid.IsWalkable(x, z) || !NearRoad(x, z, reach)) continue;
-                int index = grid.Index(x, z);
                 var go = new GameObject("Slot");
                 go.transform.SetParent(slotRoot, false);
-                go.transform.position = grid.CellToWorld(x, z) + Vector3.up * level.wallHeight;
+                go.transform.position = grid.Origin + PlacementPads.MountLocal(grid, level, p) + Vector3.up * (level.wallHeight + PlacementPads.Lift);
+                go.transform.rotation = Quaternion.LookRotation(new Vector3(p.toRoad.x, 0f, p.toRoad.y));
                 WallSlot slot = go.AddComponent<WallSlot>();
-                slot.Init(x, z, index);
-                slots[index] = slot;
+                slot.Configure(PlacementPads.FrontOffset(grid, level), false, 2f, level.padSize, null);
+                slotList.Add(slot);
             }
+
+            if (!level.showPads || pads.Count == 0) return;
+            MakePadVisual(root, "PlacementPads", PlacementPads.BuildMesh(grid, pads, level));
         }
 
-        bool NearRoad(int x, int z, int reach)
+        // Default pads on the road behind each police car (only when the scene has no pads of its own).
+        void BuildBarricadeSlots(Transform root, PoliceBarricade barricade)
         {
-            for (int dz = -reach; dz <= reach; dz++)
-            for (int dx = -reach; dx <= reach; dx++)
-                if (grid.IsWalkable(x + dx, z + dz)) return true;
-            return false;
+            if (usingAuthoredPads || slotRoot == null) return;
+            List<PoliceBarricade.GroundSlot> planned = barricade.PlanSlots(grid, level);
+            if (planned.Count == 0) return;
+
+            float half = PlacementPads.HalfPad(grid, level);
+            const float groundLift = 0.08f; // above the road floor (0.02) so the plate always shows
+            var centres = new List<Vector3>(planned.Count);
+            foreach (PoliceBarricade.GroundSlot g in planned)
+            {
+                var go = new GameObject("CarSlot");
+                go.transform.SetParent(slotRoot, false);
+                go.transform.position = grid.Origin + g.localCentre + Vector3.up * groundLift;
+                go.transform.rotation = Quaternion.LookRotation(new Vector3(g.facing.x, 0f, g.facing.y));
+                WallSlot slot = go.AddComponent<WallSlot>();
+                slot.Configure(PlacementPads.FrontOffset(grid, level), true, half + 0.4f, level.padSize, null);
+                slotList.Add(slot);
+                centres.Add(g.localCentre);
+            }
+
+            if (level.showPads) MakePadVisual(root, "BarricadePads", PlacementPads.BuildPlates(centres, half, groundLift));
+        }
+
+        void MakePadVisual(Transform root, string name, Mesh mesh)
+        {
+            var visual = new GameObject(name);
+            visual.transform.SetParent(root, false);
+            visual.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer mr = visual.AddComponent<MeshRenderer>();
+            mr.sharedMaterials = new[]
+            {
+                UnlitFallback(padFillMaterial, new Color(0.07f, 0.4f, 0.46f)),   // subtle teal fill
+                UnlitFallback(padEdgeMaterial, new Color(0.35f, 1.1f, 1.2f)),    // brighter border (slight bloom)
+            };
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+        }
+
+        static Material UnlitFallback(Material m, Color color)
+        {
+            if (m != null) return m;
+            return new Material(Shader.Find("Universal Render Pipeline/Unlit")) { color = color };
         }
 
         // Grid-local center of a cell at ground level.
